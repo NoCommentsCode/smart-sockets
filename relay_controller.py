@@ -11,8 +11,10 @@ class RelayController:
             name = stored["name"] if stored else relay_config["name"]
             if stored:
                 default_state = bool(stored["default_state"])
+                schedule_enabled = bool(stored.get("schedule_enabled", False))
             else:
                 default_state = bool(relay_config.get("default_state", False))
+                schedule_enabled = bool(relay_config.get("schedule_enabled", False))
 
             pin = Pin(relay_config["pin"], Pin.OUT)
             self.relays[relay_id] = {
@@ -20,6 +22,7 @@ class RelayController:
                 "name": name,
                 "state": False,
                 "default_state": default_state,
+                "schedule_enabled": schedule_enabled,
             }
             # Состояние по умолчанию применяется один раз при загрузке
             self._apply(relay_id, default_state)
@@ -30,12 +33,13 @@ class RelayController:
         relay["state"] = state
 
     def apply_config(self, device_config):
-        """Обновить имена и default_state из конфига. Текущее состояние НЕ трогаем."""
+        """Обновить имена и флаги из конфига. Текущее состояние НЕ трогаем."""
         for relay_id, relay in self.relays.items():
             stored = device_config.get_relay(relay_id)
             if stored:
                 relay["name"] = stored["name"]
                 relay["default_state"] = bool(stored["default_state"])
+                relay["schedule_enabled"] = bool(stored.get("schedule_enabled", False))
 
     def turn_on(self, relay_id):
         if relay_id in self.relays:
@@ -53,25 +57,19 @@ class RelayController:
         if relay_id is not None:
             if relay_id not in self.relays:
                 return None
-            relay = self.relays[relay_id]
-            return {
-                "id": relay_id,
-                "name": relay["name"],
-                "state": relay["state"],
-                "state_text": "включено" if relay["state"] else "выключено",
-                "default_state": relay["default_state"],
-            }
+            return self._one(relay_id)
+        return [self._one(rid) for rid in sorted(self.relays)]
 
-        return [
-            {
-                "id": rid,
-                "name": self.relays[rid]["name"],
-                "state": self.relays[rid]["state"],
-                "state_text": "включено" if self.relays[rid]["state"] else "выключено",
-                "default_state": self.relays[rid]["default_state"],
-            }
-            for rid in sorted(self.relays)
-        ]
+    def _one(self, relay_id):
+        relay = self.relays[relay_id]
+        return {
+            "id": relay_id,
+            "name": relay["name"],
+            "state": relay["state"],
+            "state_text": "включено" if relay["state"] else "выключено",
+            "default_state": relay["default_state"],
+            "schedule_enabled": relay["schedule_enabled"],
+        }
 
     def turn_all_on(self):
         for relay_id in self.relays:

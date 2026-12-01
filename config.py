@@ -14,8 +14,8 @@ WIFI_CONNECT_TIMEOUT = 30    # секунд на попытку подключе
 
 # Конфигурация реле (GPIO пины ESP32)
 RELAY_PINS = [
-    {"id": 1, "pin": 0, "name": "Чайник", "default_state": False},
-    {"id": 2, "pin": 1, "name": "Торшер", "default_state": True},
+    {"id": 1, "pin": 0, "name": "Чайник", "default_state": True, "schedule_enabled": False, "schedule": []},
+    {"id": 2, "pin": 1, "name": "Торшер", "default_state": True, "schedule_enabled": True, "schedule": [{"time": "18:00", "state": True}, {"time": "23:30", "state": False}]},
     {"id": 3, "pin": 2, "name": "Фонарь", "default_state": True},
 ]
 
@@ -24,7 +24,7 @@ API_KEY = "api__HiGeHNTfboIizRfeJa0BQYcAhfbF8bis"
 
 # Настройки сервера
 HTTP_PORT = 80
-DEVICE_NAME = "Smart Sockets ESP32 Wroom"
+DEVICE_NAME = "Smart Sockets C3"
 DEVICE_VERSION = "1.1.0"
 
 # Конфигурация OLED дисплея (I2C)
@@ -41,3 +41,12 @@ DISPLAY_CONFIG = {
     "rotate_interval_ms": 2000,   # смена розетки каждые 2 секунды
     "request_display_ms": 2500,   # сколько показывать HTTP-запрос
 }
+
+# --- Время и расписание ---
+TZ_OFFSET_MINUTES = 180          # МСК = UTC+3. Индия +5:30 = 330, Непал +5:45 = 345
+TZ_LABEL = "MSK (UTC+3)"         # только подпись для интерфейса
+NTP_HOST = "pool.ntp.org"        # можно "ru.pool.ntp.org" или адрес роутера
+NTP_INTERVAL_SECONDS = 10800     # синхронизация раз в 3 часа
+NTP_TIMEOUT_SECONDS = 2          # таймаут UDP-ответа
+NTP_RETRY_SECONDS = 60           # повтор при неудаче
+SCHEDULER_TICK_MS = 1000         # как часто проверять расписание
