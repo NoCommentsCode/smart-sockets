@@ -9,13 +9,15 @@ MAX_REQUEST = 8192
 
 class APIServer:
     def __init__(self, port, relay_controller, auth_manager, device_info,
-                 device_config=None, display=None):
+                 device_config=None, display=None, time_sync=None, scheduler=None):
         self.port = port
         self.relay_controller = relay_controller
         self.auth_manager = auth_manager
         self.device_info = device_info
         self.device_config = device_config
         self.display = display
+        self.time_sync = time_sync
+        self.scheduler = scheduler
         self._start = time.ticks_ms()
 
     # ---------- HTTP ----------
@@ -108,6 +110,10 @@ class APIServer:
             info = dict(self.device_info)
             info["name"] = self.device_config.device_name if self.device_config else info["name"]
             info["uptime"] = time.ticks_diff(time.ticks_ms(), self._start) // 1000
+            if self.time_sync is not None:
+                info["time_synced"] = self.time_sync.synced
+            if self.device_config is not None:
+                info["tz_offset_minutes"] = self.device_config.tz_offset_minutes
             self.send_response(client, 200, "OK", info)
 
         elif path == "/api/device/config" and method == "GET":
@@ -119,6 +125,24 @@ class APIServer:
 
         elif path == "/api/device/config" and method == "PATCH":
             self._handle_config_update(client, body)
+
+        elif path == "/api/schedule/status" and method == "GET":
+            if self.scheduler is None:
+                self.send_response(client, 501, "Not Implemented",
+                                   {"error": "Scheduler is not available"})
+                return
+            self.send_response(client, 200, "OK", self.scheduler.status())
+
+        elif path == "/api/time/sync" and method == "POST":
+            if self.time_sync is None:
+                self.send_response(client, 501, "Not Implemented",
+                                   {"error": "Time sync is not available"})
+                return
+            ok = self.time_sync.sync_now()
+            result = {"success": ok, "error": self.time_sync.last_error}
+            if self.scheduler is not None:
+                result["status"] = self.scheduler.status()
+            self.send_response(client, 200, "OK", result)
 
         elif path == "/api/relays/status" and method == "GET":
             self.send_response(client, 200, "OK",
@@ -191,9 +215,14 @@ class APIServer:
                                {"error": "Config save failed: %s" % e})
             return
 
-        # Применяем имена сразу; default_state — только при следующей загрузке
+        # Имена и флаги — сразу; default_state — при следующей загрузке;
+        # расписание — перечитываем и применяем текущую позицию.
         self.device_info["name"] = updated["device_name"]
         self.relay_controller.apply_config(self.device_config)
+        if self.time_sync is not None:
+            self.time_sync.configure(updated["ntp_host"], updated["ntp_interval_seconds"])
+        if self.scheduler is not None:
+            self.scheduler.reload()
         self.send_response(client, 200, "OK", updated)
 
     # ---------- Цикл ----------
@@ -204,8 +233,8 @@ class APIServer:
         server_socket.bind(("0.0.0.0", self.port))
         server_socket.listen(5)
 
-        if self.display is not None:
-            server_socket.settimeout(0.2)
+        # Таймаут нужен всегда: между запросами крутим время и расписание
+        server_socket.settimeout(0.2)
 
         print(f"HTTP сервер запущен на порту {self.port}")
 
@@ -238,5 +267,9 @@ class APIServer:
                     except Exception:
                         pass
 
+            if self.time_sync is not None:
+                self.time_sync.update()
+            if self.scheduler is not None:
+                self.scheduler.update()
             if self.display is not None:
                 self.display.update()
